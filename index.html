@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Evolución intercensal de la población</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #062736;
+    color: #ffffff;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .wrapper {
+    width: 100%;
+    max-width: 1100px;
+    padding: 28px 32px 20px;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    color: #9ad7de;
+    font-size: 13px;
+    margin-bottom: 24px;
+  }
+
+  #chart { width: 100%; }
+
+  /* Tooltip */
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: rgba(2, 30, 42, 0.92);
+    border: 1px solid #9ad7de;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    color: #d0eef1;
+    line-height: 1.6;
+    z-index: 9999;
+    display: none;
+  }
+
+  svg text { fill: white; }
+</style>
+</head>
+<body>
+
+<div class="wrapper">
+  <h1>Evolución intercensal de la población</h1>
+  <div class="subtitle">Población total por censo · Ciudad de Mendoza</div>
+  <div id="chart"></div>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const datos = [
+  { anio: 1991, pob: 121620 },
+  { anio: 2001, pob: 110993 },
+  { anio: 2010, pob: 115041 },
+  { anio: 2022, pob: 127160 }
+];
+
+const tooltip = document.getElementById("tooltip");
+
+function fmt(n) {
+  return n.toLocaleString("es-AR");
+}
+
+const W = 960, H = 480;
+const margin = { top: 30, right: 50, bottom: 50, left: 72 };
+const iW = W - margin.left - margin.right;
+const iH = H - margin.top - margin.bottom;
+
+const svg = d3.select("#chart").append("svg")
+  .attr("viewBox", `0 0 ${W} ${H}`)
+  .attr("width", "100%");
+
+const g = svg.append("g")
+  .attr("transform", `translate(${margin.left},${margin.top})`);
+
+const x = d3.scalePoint()
+  .domain(datos.map(d => d.anio))
+  .range([0, iW])
+  .padding(0.15);
+
+const yMin = 106000;
+const yMax = 130000;
+
+const y = d3.scaleLinear()
+  .domain([yMin, yMax])
+  .range([iH, 0]);
+
+// Gradient fill
+const defs = svg.append("defs");
+const grad = defs.append("linearGradient")
+  .attr("id", "areaGrad")
+  .attr("x1","0").attr("y1","0")
+  .attr("x2","0").attr("y2","1");
+grad.append("stop").attr("offset","0%")
+  .attr("stop-color","#9ad7de").attr("stop-opacity", 0.45);
+grad.append("stop").attr("offset","100%")
+  .attr("stop-color","#9ad7de").attr("stop-opacity", 0.04);
+
+// Grid lines
+const gridVals = y.ticks(6);
+g.selectAll(".grid")
+  .data(gridVals).enter().append("line")
+  .attr("class","grid")
+  .attr("x1", 0).attr("x2", iW)
+  .attr("y1", d => y(d)).attr("y2", d => y(d))
+  .attr("stroke","#9ad7de").attr("stroke-opacity", 0.13)
+  .attr("stroke-width", 0.8);
+
+// Area
+const area = d3.area()
+  .x(d => x(d.anio))
+  .y0(iH)
+  .y1(d => y(d.pob))
+  .curve(d3.curveCatmullRom.alpha(0.5));
+
+g.append("path")
+  .datum(datos)
+  .attr("fill","url(#areaGrad)")
+  .attr("d", area);
+
+// Line
+const line = d3.line()
+  .x(d => x(d.anio))
+  .y(d => y(d.pob))
+  .curve(d3.curveCatmullRom.alpha(0.5));
+
+g.append("path")
+  .datum(datos)
+  .attr("fill","none")
+  .attr("stroke","#9ad7de")
+  .attr("stroke-width", 2.5)
+  .attr("d", line);
+
+// Dots
+g.selectAll(".dot")
+  .data(datos).enter().append("circle")
+  .attr("class","dot")
+  .attr("cx", d => x(d.anio))
+  .attr("cy", d => y(d.pob))
+  .attr("r", 5)
+  .attr("fill","#062736")
+  .attr("stroke","#9ad7de")
+  .attr("stroke-width", 2.2);
+
+// Value labels
+datos.forEach(d => {
+  const cx = x(d.anio);
+  const cy = y(d.pob);
+  // offset: push label above for peaks, below for troughs
+  const isMin = d.anio === 2001;
+  const offsetY = isMin ? 18 : -13;
+
+  g.append("text")
+    .attr("x", cx)
+    .attr("y", cy + offsetY)
+    .attr("text-anchor", "middle")
+    .attr("font-size", "12px")
+    .attr("font-weight", "600")
+    .attr("fill", "#ffffff")
+    .text(fmt(d.pob));
+});
+
+// Invisible wider hit areas for tooltip
+g.selectAll(".hit")
+  .data(datos).enter().append("circle")
+  .attr("class","hit")
+  .attr("cx", d => x(d.anio))
+  .attr("cy", d => y(d.pob))
+  .attr("r", 18)
+  .attr("fill","transparent")
+  .on("mouseenter", function(event, d) {
+    tooltip.innerHTML =
+      `<strong>${d.anio}</strong><br>` +
+      `Población: <strong>${fmt(d.pob)}</strong> hab.`;
+    tooltip.style.display = "block";
+    d3.select(this.parentNode).selectAll(".dot")
+      .filter(dd => dd.anio === d.anio)
+      .attr("r", 7).attr("fill","#9ad7de");
+  })
+  .on("mousemove", function(event) {
+    tooltip.style.left = (event.clientX + 14) + "px";
+    tooltip.style.top  = (event.clientY - 10) + "px";
+  })
+  .on("mouseleave", function(event, d) {
+    tooltip.style.display = "none";
+    d3.select(this.parentNode).selectAll(".dot")
+      .filter(dd => dd.anio === d.anio)
+      .attr("r", 5).attr("fill","#062736");
+  });
+
+// X axis
+g.selectAll(".xlabel")
+  .data(datos).enter().append("text")
+  .attr("class","xlabel")
+  .attr("x", d => x(d.anio))
+  .attr("y", iH + 30)
+  .attr("text-anchor","middle")
+  .attr("font-size","13px")
+  .attr("fill","#d0eef1")
+  .text(d => d.anio);
+
+// X axis label
+g.append("text")
+  .attr("x", iW / 2)
+  .attr("y", iH + 48)
+  .attr("text-anchor","middle")
+  .attr("font-size","12px")
+  .attr("fill","#9ad7de")
+  .text("Año");
+
+// Y axis ticks
+gridVals.forEach(v => {
+  g.append("text")
+    .attr("x", -10)
+    .attr("y", y(v) + 4)
+    .attr("text-anchor","end")
+    .attr("font-size","11px")
+    .attr("fill","#9ad7de")
+    .text(v >= 1000 ? (v/1000).toFixed(0)+".000" : v);
+});
+
+// Y axis label
+g.append("text")
+  .attr("transform","rotate(-90)")
+  .attr("x", -iH/2)
+  .attr("y", -58)
+  .attr("text-anchor","middle")
+  .attr("font-size","12px")
+  .attr("fill","#9ad7de")
+  .text("Población total");
+
+// X axis baseline
+g.append("line")
+  .attr("x1",0).attr("x2",iW)
+  .attr("y1",iH).attr("y2",iH)
+  .attr("stroke","#9ad7de").attr("stroke-opacity",0.25)
+  .attr("stroke-width",0.8);
+</script>
+</body>
+</html>
